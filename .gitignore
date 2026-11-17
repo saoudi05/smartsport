@@ -1,10 +1,38 @@
+# Environment variables and secrets
 .env
+.env.*
+!.env.example
+
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .venv/
+venv/
+env/
+
+# Node.js / Angular
 node_modules/
 dist/
 .angular/
-.ipynb_checkpoints/
-pgdata/
+coverage/
+
+# Build files
+build/
+*.log
+logs/
+
+# IDE
+.vscode/
+.idea/
+
+# Operating system
 .DS_Store
+Thumbs.db
+
+# Credentials and private keys
+*service-account*.json
+*.pem
+*.key
