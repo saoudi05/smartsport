@@ -3,10 +3,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from .api import admin, auth, contents, engagement
+from .api import admin, analytics, auth, contents, engagement, events, imports, recsys
 from .database import get_db
 
-app = FastAPI(title="SmartSport API", version="0.3.0")
+app = FastAPI(title="SmartSport API", version="0.6.0")
 
 # Angular en dev tourne sur le port 4200
 app.add_middleware(
@@ -20,6 +20,11 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(contents.router)
 app.include_router(engagement.router)
+app.include_router(events.router)
+app.include_router(recsys.router)
+app.include_router(recsys.admin)
+app.include_router(analytics.router)
+app.include_router(imports.router)
 app.include_router(admin.router)
 
 

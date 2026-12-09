@@ -7,3 +7,5 @@ pydantic[email]>=2.6
 alembic>=1.13
 bcrypt>=4.1
 PyJWT>=2.8
+numpy>=1.26
+scikit-learn>=1.4
