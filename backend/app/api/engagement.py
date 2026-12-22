@@ -52,7 +52,8 @@ def continue_watching(user: User = Depends(get_current_user), db: Session = Depe
     ).all()
     if not progress:
         return []
-    rows = db.execute(content_query().where(Content.id.in_([p.content_id for p in progress]))).all()
+    rows = db.execute(content_query().where(
+        Content.id.in_([p.content_id for p in progress]), Content.is_published.is_(True))).all()
     by_id = {c.id: to_out(c, a, n) for c, a, n in rows}
     return [ContinueOut(content=by_id[p.content_id], last_position_sec=p.last_position_sec,
                         percent=p.percent) for p in progress if p.content_id in by_id]
@@ -91,7 +92,8 @@ def save_progress(content_id: int, body: ProgressIn, user: User = Depends(get_cu
 @router.get("/favorites", response_model=list[ContentOut])
 def list_favorites(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     stmt = (content_query().join(Favorite, Favorite.content_id == Content.id)
-            .where(Favorite.user_id == user.id).order_by(Favorite.created_at.desc()))
+            .where(Favorite.user_id == user.id, Content.is_published.is_(True))
+            .order_by(Favorite.created_at.desc()))
     return [to_out(c, a, n) for c, a, n in db.execute(stmt).all()]
 
 

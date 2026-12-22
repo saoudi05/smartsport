@@ -45,19 +45,7 @@ def to_out(content: Content, avg, cnt) -> ContentOut:
     )
 
 
-@router.get("", response_model=ContentPage)
-def list_contents(
-    sport: str | None = None,
-    level: Literal["beginner", "intermediate", "advanced"] | None = None,
-    type: Literal["video", "exercise", "program", "article"] | None = None,
-    category: str | None = None,
-    q: str | None = None,
-    duration: Literal["short", "medium", "long"] | None = None,
-    sort: Literal["popular", "rating", "recent", "duration"] = "popular",
-    page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=100),
-    db: Session = Depends(get_db),
-):
+def build_conds(sport=None, level=None, type=None, category=None, q=None, duration=None) -> list:
     conds = [Content.is_published.is_(True)]
     if sport:
         conds.append(func.lower(Content.sport) == sport.lower())
@@ -76,7 +64,23 @@ def list_contents(
         conds.append(Content.duration_sec >= low)
         if high is not None:
             conds.append(Content.duration_sec < high)
+    return conds
 
+
+@router.get("", response_model=ContentPage)
+def list_contents(
+    sport: str | None = None,
+    level: Literal["beginner", "intermediate", "advanced"] | None = None,
+    type: Literal["video", "exercise", "program", "article"] | None = None,
+    category: str | None = None,
+    q: str | None = None,
+    duration: Literal["short", "medium", "long"] | None = None,
+    sort: Literal["popular", "rating", "recent", "duration"] = "popular",
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    conds = build_conds(sport, level, type, category, q, duration)
     total = db.scalar(select(func.count()).select_from(Content).where(*conds)) or 0
 
     stmt = content_query().outerjoin(popularity_sq, popularity_sq.c.content_id == Content.id).where(*conds)
@@ -93,6 +97,36 @@ def list_contents(
     rows = db.execute(stmt).all()
     return ContentPage(items=[to_out(c, a, n) for c, a, n in rows], total=total,
                        page=page, page_size=page_size)
+
+
+@router.get("/facets")
+def facets(
+    sport: str | None = None,
+    level: Literal["beginner", "intermediate", "advanced"] | None = None,
+    type: Literal["video", "exercise", "program", "article"] | None = None,
+    q: str | None = None,
+    duration: Literal["short", "medium", "long"] | None = None,
+    db: Session = Depends(get_db),
+):
+    """Pour chaque filtre : combien de contenus restent si on le choisit, les autres filtres etant appliques.
+    Sert a griser les choix qui donneraient une page vide."""
+    current = {"sport": sport, "level": level, "type": type, "duration": duration}
+
+    def without(key: str) -> list:
+        return build_conds(**{**current, key: None}, q=q)
+
+    out: dict[str, dict[str, int]] = {}
+    for key, column in (("sport", Content.sport), ("level", Content.level), ("type", Content.type)):
+        rows = db.execute(select(column, func.count()).where(*without(key)).group_by(column)).all()
+        out[key] = {name: n for name, n in rows}
+    out["duration"] = {}
+    for bucket, (low, high) in DURATION_RANGES.items():
+        conds = without("duration") + [Content.duration_sec >= low]
+        if high is not None:
+            conds.append(Content.duration_sec < high)
+        out["duration"][bucket] = db.scalar(select(func.count()).select_from(Content).where(*conds)) or 0
+    out["total"] = db.scalar(select(func.count()).select_from(Content).where(*build_conds(**current, q=q))) or 0
+    return out
 
 
 @router.get("/{content_id}", response_model=ContentOut)

@@ -2,8 +2,11 @@
 Les videos restent sur YouTube : on les affiche avec le lecteur integre (embed).
 
 Usage :
-  python -m app.scripts.import_youtube --dry-run        # affiche sans ecrire en base
-  python -m app.scripts.import_youtube --per-query 8
+  python -m app.scripts.import_youtube --dry-run                 # affiche sans ecrire en base
+  python -m app.scripts.import_youtube --mode short              # videos de 3 a 30 min
+  python -m app.scripts.import_youtube --mode long --per-query 4 # videos de plus de 30 min (jusqu'a 90 min)
+  python -m app.scripts.import_youtube --mode all
+Chaque recherche coute 100 unites de quota (10 000 par jour et par cle).
 """
 import argparse
 import json
@@ -22,7 +25,7 @@ from .common import get_category, get_tags
 API = "https://www.googleapis.com/youtube/v3"
 LEVEL_TAG = {"beginner": "debutant", "intermediate": "intermediaire", "advanced": "avance"}
 
-# (sport, niveau, categorie, langue, requete)  -> adapte-les a ton gout
+# (sport, niveau, categorie, langue, requete)  -> adapte-les a ton goût
 QUERIES = [
     ("Fitness", "beginner", "Cardio", "en", "beginner full body workout no equipment"),
     ("Fitness", "beginner", "Cardio", "fr", "séance fitness débutant à la maison"),
@@ -49,6 +52,30 @@ QUERIES = [
     ("Yoga", "intermediate", "Souplesse", "en", "stretching routine for athletes"),
     ("Natation", "beginner", "Technique", "en", "swimming technique for beginners"),
     ("Natation", "intermediate", "Technique", "en", "freestyle swimming drills"),
+    ("Natation", "advanced", "Cardio", "en", "swimming interval training workout"),
+    ("Yoga", "advanced", "Souplesse", "en", "advanced yoga flow"),
+]
+
+# Videos longues (> 30 min) : seances completes, une par sport et par niveau
+LONG_QUERIES = [
+    ("Fitness", "beginner", "Cardio", "en", "full body workout for beginners 45 minutes"),
+    ("Fitness", "intermediate", "Cardio", "en", "full body HIIT workout 40 minutes"),
+    ("Fitness", "advanced", "Force", "en", "advanced full body workout 1 hour"),
+    ("Musculation", "beginner", "Force", "en", "full gym workout for beginners 45 minutes"),
+    ("Musculation", "intermediate", "Force", "en", "full body gym workout hypertrophy 1 hour"),
+    ("Musculation", "advanced", "Force", "en", "advanced powerbuilding workout full session"),
+    ("Football", "beginner", "Technique", "en", "football training session full 45 minutes"),
+    ("Football", "intermediate", "Cardio", "en", "football fitness full training session"),
+    ("Football", "advanced", "Technique", "en", "professional football training session full"),
+    ("Running", "beginner", "Cardio", "en", "running workout for beginners 45 minutes follow along"),
+    ("Running", "intermediate", "Cardio", "en", "treadmill interval workout 40 minutes"),
+    ("Running", "advanced", "Cardio", "en", "marathon training treadmill long run workout"),
+    ("Yoga", "beginner", "Souplesse", "en", "yoga for beginners full class 45 minutes"),
+    ("Yoga", "intermediate", "Souplesse", "en", "yoga flow full class 1 hour"),
+    ("Yoga", "advanced", "Souplesse", "en", "advanced vinyasa yoga full class"),
+    ("Natation", "beginner", "Technique", "en", "learn to swim freestyle full lesson"),
+    ("Natation", "intermediate", "Technique", "en", "swimming workout full session intermediate"),
+    ("Natation", "advanced", "Cardio", "en", "advanced swim workout full session"),
 ]
 
 
@@ -71,10 +98,11 @@ def parse_duration(iso: str) -> int:
     return h * 3600 + mi * 60 + s
 
 
-def search_ids(query: str, lang: str, max_results: int = 25) -> list[str]:
+def search_ids(query: str, lang: str, bucket: str = "medium", max_results: int = 25) -> list[str]:
+    """bucket : 'medium' (4 a 20 min) ou 'long' (plus de 20 min)."""
     data = api_get("search", {
         "part": "snippet", "type": "video", "q": query, "maxResults": max_results,
-        "videoEmbeddable": "true", "videoDuration": "medium", "relevanceLanguage": lang,
+        "videoEmbeddable": "true", "videoDuration": bucket, "relevanceLanguage": lang,
         "safeSearch": "strict",
     })
     return [item["id"]["videoId"] for item in data.get("items", [])]
@@ -87,20 +115,29 @@ def video_details(ids: list[str]) -> list[dict]:
     return data.get("items", [])
 
 
-def is_valid(item: dict) -> bool:
+SHORT_RANGE = (180, 1799)      # 3 a 30 min
+LONG_RANGE = (1800, 5400)      # 30 a 90 min
+
+
+def is_valid(item: dict, bounds: tuple[int, int]) -> bool:
     duration = parse_duration(item["contentDetails"].get("duration", ""))
     status = item.get("status", {})
     return (status.get("embeddable") is True and status.get("privacyStatus") == "public"
-            and 180 <= duration <= 3600)
+            and bounds[0] <= duration <= bounds[1])
 
 
-def run(per_query: int, dry_run: bool) -> None:
+def run(per_query: int, dry_run: bool, mode: str) -> None:
     if not settings.youtube_api_key:
         raise SystemExit("Renseigne YOUTUBE_API_KEY dans .env (voir les etapes Google Cloud)")
+    plan = []
+    if mode in ("short", "all"):
+        plan += [(q, "medium", SHORT_RANGE) for q in QUERIES]
+    if mode in ("long", "all"):
+        plan += [(q, "long", LONG_RANGE) for q in LONG_QUERIES]
     created = 0
     with SessionLocal() as db:
-        for sport, level, cat_name, lang, query in QUERIES:
-            items = [i for i in video_details(search_ids(query, lang)) if is_valid(i)]
+        for (sport, level, cat_name, lang, query), bucket, bounds in plan:
+            items = [i for i in video_details(search_ids(query, lang, bucket)) if is_valid(i, bounds)]
             items.sort(key=lambda i: int(i.get("statistics", {}).get("viewCount", 0)), reverse=True)
             kept = 0
             for item in items:
@@ -111,7 +148,8 @@ def run(per_query: int, dry_run: bool) -> None:
                     continue
                 snip = item["snippet"]
                 title = snip["title"][:255]
-                print(f"[{sport}/{level}] {title}  ({vid})")
+                minutes = parse_duration(item["contentDetails"]["duration"]) // 60
+                print(f"[{sport}/{level}] {title}  ({vid}, {minutes} min)")
                 kept += 1
                 if dry_run:
                     continue
@@ -135,6 +173,7 @@ def run(per_query: int, dry_run: bool) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--per-query", type=int, default=8)
+    parser.add_argument("--mode", choices=["short", "long", "all"], default="all")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
-    run(args.per_query, args.dry_run)
+    run(args.per_query, args.dry_run, args.mode)

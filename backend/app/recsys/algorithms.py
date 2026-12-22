@@ -1,5 +1,5 @@
 """Les moteurs de recommandation. Tous partent des interactions reelles de l'utilisateur."""
-import importlib.util
+from dataclasses import replace
 from functools import lru_cache
 
 import numpy as np
@@ -31,13 +31,6 @@ def lsa_similarity(texts: tuple[str, ...], dims: int) -> np.ndarray:
     return z @ z.T
 
 
-@lru_cache(maxsize=2)
-def semantic_similarity(texts: tuple[str, ...], model_name: str) -> np.ndarray:
-    from sentence_transformers import SentenceTransformer  # optionnel (lourd)
-    vectors = SentenceTransformer(model_name).encode(list(texts), normalize_embeddings=True)
-    return np.asarray(vectors) @ np.asarray(vectors).T
-
-
 def item_similarity_scores(sim: np.ndarray, weights: np.ndarray):
     """score(j) = moyenne ponderee des similarites entre j et les contenus de l'utilisateur."""
     s = sim.copy()
@@ -54,6 +47,7 @@ def explain_from(sim0: np.ndarray, weights: np.ndarray, titles: list[str], j: in
 
 class ContentSimilarity(Algorithm):
     family = "contenu"
+    sim_fn = None  # defini par les sous-classes
     reason_template = "Proche de « {title} », que tu as consulté."
 
     def similarity(self, ds, params) -> np.ndarray:
@@ -118,25 +112,6 @@ class LsaEmbedding(ContentSimilarity):
 
     def similarity(self, ds, params):
         return lsa_similarity(tuple(ds.texts), int(params.get("dims", 48)))
-
-
-class SemanticEmbedding(ContentSimilarity):
-    id, name = "embedding_semantic", "Contenu : embeddings sémantiques (modèle de langage)"
-    summary = "Utilise un modèle pré-entraîné multilingue pour comparer le sens des contenus."
-    steps = ["Encoder chaque contenu avec un modèle sentence-transformers.",
-             "Similarité cosinus entre les vecteurs.", "Même profil utilisateur que TF-IDF."]
-    limits = ["Nécessite `pip install sentence-transformers` (lourd) et le téléchargement du modèle.",
-              "Plus lent au premier calcul."]
-    params = [EXCLUDE]
-    MODEL = "paraphrase-multilingual-MiniLM-L12-v2"
-
-    def available(self):
-        if importlib.util.find_spec("sentence_transformers") is None:
-            return False, "Bibliothèque sentence-transformers non installée."
-        return True, ""
-
-    def similarity(self, ds, params):
-        return semantic_similarity(tuple(ds.texts), self.MODEL)
 
 
 def item_cf_similarity(matrix: np.ndarray, shrink: float) -> np.ndarray:
@@ -247,3 +222,89 @@ class Hybrid(Algorithm):
                 reason = explain_from(content_sim0, w, ds.titles, j, "Proche de « {title} », que tu as consulté.")
             out.append(Scored(j, float(scores[j]), reason))
         return out
+
+
+class MatrixFactorization(Algorithm):
+    id, name, family = "matrix_factorization", "Collaboratif : factorisation matricielle (SVD)", "collaboratif"
+    summary = "Résume les goûts de tous les utilisateurs en quelques facteurs latents, puis projette l'utilisateur dessus."
+    steps = ["Construire la matrice utilisateurs × contenus (poids : clic, vue, fin, favori, note, calibrage).",
+             "La factoriser par SVD : R ≈ U · Σ · Vᵀ en gardant les k facteurs les plus forts.",
+             "Projeter l'historique de l'utilisateur dans l'espace des facteurs (fold-in) : p = w · V.",
+             "Score d'un contenu = p · Vᵀ ; on retire ce que l'utilisateur a déjà terminé ou aimé."]
+    limits = ["Demande plusieurs utilisateurs aux historiques variés : peu fiable avec peu de données.",
+              "Les facteurs ne sont pas directement interprétables ; l'explication reste approximative.",
+              "Ne peut pas recommander un contenu que personne n'a encore consulté."]
+    params = [EXCLUDE, Param("factors", "Nombre de facteurs latents (k)", 20, 2, 64)]
+
+    def rank(self, ds, u, params, limit):
+        if u is None or ds.matrix[u].sum() <= 0 or len(ds.matrix) < 2:
+            return []
+        m, w = ds.matrix, ds.matrix[u]
+        k = int(min(params.get("factors", 20), min(m.shape) - 1))
+        if k < 1:
+            return []
+        _, s, vt = np.linalg.svd(m, full_matrices=False)
+        v = vt[:k].T                                   # contenus x facteurs
+        scores = v @ (w @ v)                           # projection de l'utilisateur puis reconstruction
+        emb = normalize(v * s[:k])                     # embeddings latents des contenus (pour expliquer)
+        sim = emb @ emb.T
+        np.fill_diagonal(sim, 0.0)
+        excluded = ds.seen[u] if params.get("exclude_seen", 1) >= 0.5 else None
+        return [Scored(j, float(scores[j]),
+                       explain_from(sim, w, ds.titles, j, "Mêmes goûts latents que « {title} », que tu as consulté."))
+                for j in top_k(scores, excluded, limit)]
+
+
+class HybridAuto(Algorithm):
+    id, name, family = "hybrid_auto", "Hybride automatique (choisit le meilleur moteur)", "hybride"
+    summary = ("Pour chaque utilisateur, teste plusieurs moteurs sur son propre historique (on cache un contenu qu'il a "
+               "aimé et on regarde quel moteur le retrouve) puis utilise le meilleur.")
+    steps = ["Prendre les contenus que l'utilisateur a le plus appréciés (jusqu'à N essais).",
+             "Pour chacun : le retirer, demander à chaque moteur son top-K, noter le rang où il réapparaît (1/rang).",
+             "Choisir le moteur au meilleur score total (égalité : l'ordre hybride > item-item > SVD > contenu).",
+             "Si l'historique est trop court, utiliser TF-IDF (contenu) qui n'a pas besoin des autres utilisateurs.",
+             "Recommander avec le moteur choisi et l'indiquer dans l'explication."]
+    limits = ["Avec peu de contenus aimés, le test est bruité : le choix peut changer d'un jour à l'autre.",
+              "Plus lent qu'un moteur seul (plusieurs calculs par requête)."]
+    params = [EXCLUDE, Param("trials", "Nombre de contenus cachés pour le test", 5, 2, 15),
+              Param("min_history", "Historique minimal pour tester (sinon TF-IDF)", 4, 2, 20),
+              Param("k", "Taille du top utilisée pour le test", 10, 3, 30)]
+
+    def candidates(self) -> list[Algorithm]:
+        # ordre = priorite en cas d'egalite
+        return [Hybrid(), ItemCF(), MatrixFactorization(), UserCF(), LsaEmbedding(), TfidfCosine()]
+
+    def choose(self, ds, u, params) -> tuple[Algorithm, str]:
+        w = ds.matrix[u]
+        positives = [int(j) for j in np.argsort(-w, kind="stable") if w[j] >= 0.5]
+        fallback = TfidfCosine()
+        if len(positives) < int(params.get("min_history", 4)):
+            return fallback, f"historique trop court ({len(positives)} contenu(s) aimé(s))"
+        k = int(params.get("k", 10))
+        held = positives[: int(params.get("trials", 5))]
+        cands = self.candidates()
+        totals = {a.id: 0.0 for a in cands}
+        for j in held:
+            matrix, seen = ds.matrix.copy(), ds.seen.copy()
+            matrix[u, j] = 0.0
+            seen[u, j] = False
+            train = replace(ds, matrix=matrix, seen=seen)
+            for a in cands:
+                defaults = {p.key: p.default for p in a.params}
+                ranked = [r.idx for r in a.rank(train, u, defaults, k)]
+                if j in ranked:
+                    totals[a.id] += 1.0 / (ranked.index(j) + 1)
+        best = max(cands, key=lambda a: totals[a.id])          # max() garde le premier en cas d'egalite
+        if totals[best.id] <= 0:
+            return fallback, "aucun moteur ne retrouve tes contenus cachés"
+        return best, f"score {totals[best.id]:.2f} sur {len(held)} essai(s)"
+
+    def rank(self, ds, u, params, limit):
+        if u is None or ds.matrix[u].sum() <= 0:
+            return []
+        algo, why = self.choose(ds, u, params)
+        defaults = {p.key: p.default for p in algo.params}
+        defaults["exclude_seen"] = params.get("exclude_seen", 1)
+        out = algo.rank(ds, u, defaults, limit)
+        tag = f" [moteur choisi : {algo.name} — {why}]"
+        return [Scored(r.idx, r.score, r.reason + tag) for r in out]

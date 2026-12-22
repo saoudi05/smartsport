@@ -2,19 +2,14 @@ import { Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 
 import { Auth } from '../core/auth';
-import { Theme } from '../core/theme';
+import { Logo } from '../shared/logo';
 
 @Component({
   selector: 'app-sidebar',
-  imports: [RouterLink, RouterLinkActive],
+  imports: [RouterLink, RouterLinkActive, Logo],
   template: `
     <aside>
-      <a class="brand" routerLink="/">
-        <span class="mark">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z" /></svg>
-        </span>
-        SMARTSPORT
-      </a>
+      <a class="brand" routerLink="/" aria-label="SmartSport - accueil"><app-logo /></a>
 
       <p class="label">TON ESPACE</p>
       <nav aria-label="Navigation principale">
@@ -26,6 +21,12 @@ import { Theme } from '../core/theme';
         </a>
         <a routerLink="/favorites" routerLinkActive="active">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z" /></svg>Mes favoris
+        </a>
+        <a routerLink="/calibration" routerLinkActive="active">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11v9H4v-9zM7 11l4-8a2 2 0 012 2v4h6a2 2 0 012 2l-1 7a2 2 0 01-2 2H7" /></svg>Mes goûts
+        </a>
+        <a routerLink="/guide" routerLinkActive="active">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 114 2c-.8.6-1.5 1-1.5 2M12 17h.01" /></svg>Guide
         </a>
       </nav>
 
@@ -41,6 +42,9 @@ import { Theme } from '../core/theme';
           <a routerLink="/admin/passages" routerLinkActive="active">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>Carte des passages
           </a>
+          <a routerLink="/admin/evaluation" routerLinkActive="active">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6L5 19a2 2 0 002 3h10a2 2 0 002-3l-5-10V3" /></svg>Évaluation
+          </a>
           <a routerLink="/admin/import" routerLinkActive="active">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16" /></svg>Import JSON
           </a>
@@ -54,9 +58,6 @@ import { Theme } from '../core/theme';
       </div>
 
       <div class="foot">
-        <button class="btn ghost" (click)="theme.toggle()">
-          {{ theme.mode() === 'dark' ? '☀ Mode clair' : '☾ Mode sombre' }}
-        </button>
         <div class="who">
           <span>{{ auth.user()?.name || auth.user()?.email }}</span>
           <button class="link" (click)="auth.logout()">Déconnexion</button>
@@ -67,8 +68,7 @@ import { Theme } from '../core/theme';
   styles: [
     `
       aside { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 24px 18px; display: flex; flex-direction: column; gap: 6px; background: var(--surface); border-right: 1px solid var(--line); }
-      .brand { display: flex; align-items: center; gap: 10px; font: 700 26px 'Barlow Condensed', sans-serif; letter-spacing: .04em; margin-bottom: 18px; }
-      .mark { background: var(--accent); color: var(--on-accent); width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; }
+      .brand { display: inline-flex; margin: 0 0 18px 4px; }
       .label { margin: 8px 12px 4px; font: 600 11px Inter, sans-serif; letter-spacing: .12em; color: var(--muted); }
       nav { display: flex; flex-direction: column; gap: 4px; }
       nav a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border-radius: 12px; color: var(--muted); font-weight: 500; }
@@ -97,5 +97,4 @@ import { Theme } from '../core/theme';
 })
 export class Sidebar {
   auth = inject(Auth);
-  theme = inject(Theme);
 }

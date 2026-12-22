@@ -57,14 +57,17 @@ def overview(data: str | None = None, db: Session = Depends(get_db)):
     }
 
 
-@router.get("/events")
+# "/playback" et non "/events" : les bloqueurs de publicite (liste EasyPrivacy) bloquent toute URL
+# contenant "/analytics/event", et la liste restait vide dans le navigateur.
+@router.get("/playback")
 def list_events(event_type: str | None = None, content_id: int | None = None,
                 user_id: int | None = None, data: str | None = None,
                 page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=100),
                 db: Session = Depends(get_db)):
     cond = user_condition(resolve_data(db, data))
+    # outer join sur Content : un evenement ne disparait jamais de la liste, meme si son contenu manque
     stmt = (select(Event, User.email, Content.title).join(User, User.id == Event.user_id)
-            .join(Content, Content.id == Event.content_id))
+            .join(Content, Content.id == Event.content_id, isouter=True))
     count = select(func.count()).select_from(Event).join(User, User.id == Event.user_id)
     for c in (cond,
               Event.event_type == event_type if event_type else None,
@@ -77,8 +80,8 @@ def list_events(event_type: str | None = None, content_id: int | None = None,
     return {"total": db.scalar(count) or 0, "page": page, "page_size": page_size,
             "items": [{"id": e.id, "event_type": e.event_type, "user": email, "user_id": e.user_id,
                        "synthetic": is_synthetic_email(email), "content_id": e.content_id,
-                       "content": title, "position_seconds": e.position_seconds,
-                       "payload": e.payload, "occurred_at": e.occurred_at} for e, email, title in rows]}
+                       "content": title or "(contenu supprimé)", "position_seconds": e.position_seconds or 0,
+                       "payload": e.payload or {}, "occurred_at": e.occurred_at} for e, email, title in rows]}
 
 
 @router.get("/interactions")
@@ -88,7 +91,7 @@ def list_interactions(type: str | None = None, content_id: int | None = None,
                       db: Session = Depends(get_db)):
     cond = user_condition(resolve_data(db, data))
     stmt = (select(Interaction, User.email, Content.title).join(User, User.id == Interaction.user_id)
-            .join(Content, Content.id == Interaction.content_id))
+            .join(Content, Content.id == Interaction.content_id, isouter=True))
     count = select(func.count()).select_from(Interaction).join(User, User.id == Interaction.user_id)
     for c in (cond,
               Interaction.type == type if type else None,
@@ -101,7 +104,8 @@ def list_interactions(type: str | None = None, content_id: int | None = None,
     return {"total": db.scalar(count) or 0, "page": page, "page_size": page_size,
             "items": [{"id": i.id, "type": i.type, "user": email, "user_id": i.user_id,
                        "synthetic": is_synthetic_email(email), "content_id": i.content_id,
-                       "content": title, "value": i.value, "watch_percent": i.watch_percent,
+                       "content": title or "(contenu supprimé)", "value": i.value or 0,
+                       "watch_percent": i.watch_percent or 0,
                        "created_at": i.created_at} for i, email, title in rows]}
 
 

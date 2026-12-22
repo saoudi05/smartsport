@@ -1,0 +1,116 @@
+<div class="wrap">
+  <header class="head">
+    <span class="eyebrow">AIDE</span>
+    <h1>Guide d'utilisation</h1>
+    <p class="muted lead">Tout ce qu'il faut savoir pour utiliser SmartSport, en quelques minutes.</p>
+  </header>
+
+  <div class="layout">
+    <nav class="toc panel" aria-label="Sommaire">
+      <h2>Sommaire</h2>
+      <a href="#demarrer">1. Démarrer</a>
+      <a href="#explorer">2. Explorer le catalogue</a>
+      <a href="#regarder">3. Regarder une séance</a>
+      <a href="#recommandations">4. Les recommandations</a>
+      <a href="#gouts">5. Mes goûts</a>
+      <a href="#admin">6. Espace administrateur</a>
+      <a href="#confidentialite">7. Données et vie privée</a>
+      <a href="#faq">8. Questions fréquentes</a>
+    </nav>
+
+    <div class="content">
+      <section id="demarrer" class="panel block">
+        <h2>1. Démarrer</h2>
+        <ol>
+          <li>Ouvre la page de connexion et choisis <strong>Inscription</strong>.</li>
+          <li>Renseigne ton nom, ton email et un mot de passe de 8 caractères minimum.</li>
+          <li>Choisis tes <strong>sports préférés</strong> et ton <strong>niveau</strong> : ils servent à personnaliser ton accueil.</li>
+          <li>Réponds ensuite à quelques contenus (« J'aime », « Bof », « Pas pour moi ») : c'est l'étape <em>Mes goûts</em>. Tu peux la passer.</li>
+        </ol>
+        <p class="tip"><strong>Astuce :</strong> le bouton lune / soleil en haut à droite bascule entre le mode clair et le mode sombre. Ton choix est mémorisé.</p>
+      </section>
+
+      <section id="explorer" class="panel block">
+        <h2>2. Explorer le catalogue</h2>
+        <p>La page <a routerLink="/explore">Explorer</a> liste toutes les vidéos, exercices, articles et programmes.</p>
+        <ul>
+          <li><strong>Filtres</strong> : sport, niveau, durée et type. Clique à nouveau sur un filtre actif pour l'enlever.</li>
+          <li><strong>Recherche</strong> : tape un mot (titre, description, tag) puis appuie sur Entrée.</li>
+          <li><strong>Tri</strong> : pertinence, mieux notés, plus récents.</li>
+        </ul>
+        <p>Chaque carte indique le sport, le niveau, le type de contenu, la durée et la note moyenne.</p>
+      </section>
+
+      <section id="regarder" class="panel block">
+        <h2>3. Regarder une séance</h2>
+        <p>Clique sur une carte pour ouvrir le contenu. Sur une page de vidéo :</p>
+        <ul>
+          <li>Le lecteur reprend <strong>là où tu t'étais arrêté</strong>.</li>
+          <li>Le cœur ajoute la séance à tes <a routerLink="/favorites">favoris</a>.</li>
+          <li>Les étoiles te laissent noter la séance (1 à 5).</li>
+        </ul>
+        <p>En arrière-plan, la plateforme enregistre ce que tu fais pendant la lecture : lecture, pause, avance, retour en arrière, changement de vitesse, temps réellement regardé. Ces informations servent uniquement à améliorer tes recommandations.</p>
+      </section>
+
+      <section id="recommandations" class="panel block">
+        <h2>4. Les recommandations</h2>
+        <p>La section « Pour toi » de l'accueil est calculée à partir de ton historique. Sous chaque carte, une phrase explique <strong>pourquoi</strong> la séance t'est proposée.</p>
+        <p>Au début, quand tu n'as encore rien regardé, la plateforme propose les séances les plus populaires. Plus tu regardes, notes ou ajoutes de favoris, plus la liste devient précise.</p>
+      </section>
+
+      <section id="gouts" class="panel block">
+        <h2>5. Mes goûts</h2>
+        <p>La page <a routerLink="/calibration">Mes goûts</a> te présente une dizaine de contenus variés. Réponds en un clic : <em>J'aime</em>, <em>Bof</em> ou <em>Pas pour moi</em>. Tu peux la refaire à tout moment pour affiner tes recommandations.</p>
+      </section>
+
+      <section id="admin" class="panel block">
+        <h2>6. Espace administrateur</h2>
+        <p>Réservé au compte administrateur. Le menu « Administration » contient :</p>
+        <dl>
+          <dt>Algorithmes</dt>
+          <dd>La barre de sélection des moteurs de recommandation. Le choix actif est celui que voient les utilisateurs. Tu peux aussi simuler les résultats pour un utilisateur donné et régler les paramètres de chaque moteur.</dd>
+          <dt>Interactions</dt>
+          <dd>Les chiffres clés, le journal de lecture (play, pause, avance, retour…) et les clics, vues, favoris et notes de chaque utilisateur.</dd>
+          <dt>Carte des passages</dt>
+          <dd>Pour une vidéo, la carte découpée en segments de 10 secondes : plus la couleur est foncée, plus le passage est regardé. Elle distingue les passages vus, revus et sautés.</dd>
+          <dt>Évaluation</dt>
+          <dd>Compare les moteurs entre eux (précision, rappel, taux de réussite, NDCG, couverture) avec une marge d'incertitude.</dd>
+          <dt>Import JSON</dt>
+          <dd>Réimporte un fichier d'interactions exporté depuis la plateforme (voir la page pour le format).</dd>
+        </dl>
+        <p>L'interrupteur <strong>Données : Réelles / Synthétiques / Les deux</strong> choisit les données utilisées par les moteurs et les statistiques. Par défaut, seules les données réelles comptent.</p>
+      </section>
+
+      <section id="confidentialite" class="panel block">
+        <h2>7. Données et vie privée</h2>
+        <ul>
+          <li>Les interactions (clics, lecture, favoris, notes) sont enregistrées pour calculer tes recommandations.</li>
+          <li>Les vidéos restent hébergées par leur plateforme d'origine : SmartSport ne les copie pas.</li>
+          <li>Les mots de passe sont stockés sous forme chiffrée.</li>
+        </ul>
+      </section>
+
+      <section id="faq" class="panel block">
+        <h2>8. Questions fréquentes</h2>
+        <details>
+          <summary>Mes recommandations ne changent pas.</summary>
+          <p>Elles se mettent à jour quand tu regardes, notes ou ajoutes des favoris. Si tu n'as encore aucune interaction, tu vois les séances populaires. Refais aussi l'étape <a routerLink="/calibration">Mes goûts</a>.</p>
+        </details>
+        <details>
+          <summary>La vidéo ne se lance pas.</summary>
+          <p>Certaines vidéos ne peuvent pas être intégrées par leur auteur. Réessaie plus tard ou choisis une autre séance. Vérifie aussi que ton navigateur ne bloque pas le lecteur.</p>
+        </details>
+        <details>
+          <summary>Comment passer en mode sombre ?</summary>
+          <p>Utilise le bouton lune / soleil en haut à droite de chaque page.</p>
+        </details>
+        <details>
+          <summary>J'ai oublié mon mot de passe.</summary>
+          <p>La réinitialisation automatique n'est pas encore disponible : contacte l'administrateur.</p>
+        </details>
+      </section>
+    </div>
+  </div>
+
+  <p class="back"><a routerLink="/">← Retour à l'accueil</a></p>
+</div>

@@ -219,3 +219,61 @@ export interface ImportResult {
   skipped: { index: number; reason: string }[];
   skipped_total: number;
 }
+
+// ======================= Etape 8 : calibrage + evaluation =======================
+export type CalibrationAnswer = 'like' | 'meh' | 'dislike';
+
+export interface CalibrationOut {
+  done: boolean;
+  items: Content[];
+}
+
+export interface EvalMetrics {
+  precision: number;
+  recall: number;
+  hit_rate: number;
+  ndcg: number;
+  coverage?: number;
+}
+
+export interface EvalRow {
+  algorithm: string;
+  name: string;
+  family: string;
+  metrics: EvalMetrics;
+  ci95: EvalMetrics;
+}
+
+export interface EvalResult {
+  config: { k: number; threshold: number; holdout: number; max_users: number; min_positives: number; seed: number; data: DataSource };
+  users_in_matrix: number;
+  users_evaluated: number;
+  seconds: number;
+  warnings: string[];
+  results: EvalRow[];
+  ran_at: string;
+}
+
+export interface EvalRunBody {
+  data?: DataSource;
+  k: number;
+  threshold: number;
+  max_users: number;
+  seed: number;
+}
+
+// ======================= Etape 8b : filtres avec compteurs + export =======================
+export interface Facets {
+  sport: Record<string, number>;
+  level: Record<string, number>;
+  type: Record<string, number>;
+  duration: Record<string, number>;
+  total: number;
+}
+export interface ExportSummary {
+  data_source: DataSource;
+  interactions: number;
+  users: number;
+  events: number;
+  max_rows: number;
+}

@@ -3,8 +3,8 @@ import { Injectable, inject } from '@angular/core';
 
 import { API_URL } from './config';
 import {
-  AdminAlgorithms, AdminSettingsDto, AdminUser, BatchResult, Content, ContentPage,
-  ContinueItem, DataSource, EventRow, ImportResult, InteractionRow, Overview, Paged,
+  AdminAlgorithms, AdminSettingsDto, AdminUser, BatchResult, CalibrationAnswer, CalibrationOut,
+  Content, ContentPage, ContinueItem, DataSource, EvalResult, EvalRunBody, EventRow, ExportSummary, Facets, ImportResult, InteractionRow, Overview, Paged,
   PassageMap, Progress, Reco, RegisterBody, TopContent, TrackEvent, User,
 } from './models';
 
@@ -38,6 +38,9 @@ export class Api {
   // --- catalogue ---
   contents(filters: Query) {
     return this.http.get<ContentPage>(`${API_URL}/contents`, { params: toParams(filters) });
+  }
+  facets(filters: Query) {
+    return this.http.get<Facets>(`${API_URL}/contents/facets`, { params: toParams(filters) });
   }
   content(id: number) {
     return this.http.get<Content>(`${API_URL}/contents/${id}`);
@@ -105,19 +108,20 @@ export class Api {
   adminUsers(query: Query) {
     return this.http.get<AdminUser[]>(`${API_URL}/admin/users`, { params: toParams(query) });
   }
-  overview() {
-    return this.http.get<Overview>(`${API_URL}/admin/analytics/overview`);
+  overview(data?: DataSource | null) {
+    return this.http.get<Overview>(`${API_URL}/admin/analytics/overview`, { params: toParams({ data }) });
   }
+  /** URL sans "/analytics/events" : ce motif est bloque par les bloqueurs de publicite. */
   eventRows(query: Query) {
-    return this.http.get<Paged<EventRow>>(`${API_URL}/admin/analytics/events`, { params: toParams(query) });
+    return this.http.get<Paged<EventRow>>(`${API_URL}/admin/analytics/playback`, { params: toParams(query) });
   }
   interactionRows(query: Query) {
     return this.http.get<Paged<InteractionRow>>(`${API_URL}/admin/analytics/interactions`, {
       params: toParams(query),
     });
   }
-  topContents(limit = 10) {
-    return this.http.get<TopContent[]>(`${API_URL}/admin/analytics/top-contents`, { params: { limit } });
+  topContents(limit = 10, data?: DataSource | null) {
+    return this.http.get<TopContent[]>(`${API_URL}/admin/analytics/top-contents`, { params: toParams({ limit, data }) });
   }
   passageMap(contentId: number, segment: number) {
     return this.http.get<PassageMap>(`${API_URL}/admin/analytics/passage-map`, {
@@ -126,5 +130,34 @@ export class Api {
   }
   importInteractions(body: unknown) {
     return this.http.post<ImportResult>(`${API_URL}/admin/import/interactions`, body);
+  }
+
+  // --- calibrage de gouts ---
+  calibration(count = 10) {
+    return this.http.get<CalibrationOut>(`${API_URL}/calibration`, { params: { count } });
+  }
+  saveCalibration(answers: { content_id: number; answer: CalibrationAnswer }[]) {
+    return this.http.post<{ saved: number }>(`${API_URL}/calibration`, { answers });
+  }
+
+  // --- evaluation offline (admin) ---
+  runEvaluation(body: EvalRunBody) {
+    return this.http.post<EvalResult>(`${API_URL}/admin/evaluation/run`, body);
+  }
+  lastEvaluation() {
+    return this.http.get<EvalResult | null>(`${API_URL}/admin/evaluation/last`);
+  }
+
+  // --- export JSON des interactions (admin), avec filtre de periode ---
+  exportInteractions(data: DataSource | null, includeEvents = true, since?: string | null, until?: string | null) {
+    return this.http.get(`${API_URL}/admin/export/interactions`, {
+      params: toParams({ data, include_events: includeEvents ? 'true' : 'false', since, until }),
+      responseType: 'blob',
+    });
+  }
+  exportSummary(data: DataSource | null, since?: string | null, until?: string | null) {
+    return this.http.get<ExportSummary>(`${API_URL}/admin/export/summary`, {
+      params: toParams({ data, since, until }),
+    });
   }
 }

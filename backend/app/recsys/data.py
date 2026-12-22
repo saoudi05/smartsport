@@ -11,6 +11,8 @@ from ..models import Content, Interaction, User
 # Poids d'interet (cahier des charges 3.5). Chaque type compte une seule fois par (user, contenu).
 WEIGHTS = {"click": 1.0, "view": 2.0, "complete": 3.0, "favorite": 4.0}
 STRONG = {"complete", "favorite", "rating"}   # contenus consideres comme "deja vus / aimes"
+# Calibrage de gouts : 1 = j'aime, 0 = bof, -1 = pas pour moi
+CALIBRATION = {1: 4.0, 0: 0.5, -1: -2.0}
 
 
 def rating_score(stars: float) -> float:
@@ -64,16 +66,19 @@ def load_dataset(db: Session, data: str) -> Dataset:
 
     types: dict[tuple[int, int], set[str]] = {}
     rating: dict[tuple[int, int], float] = {}
+    calib: dict[tuple[int, int], int] = {}
     for user_id, content_id, kind, value in db.execute(query).all():
         if content_id not in idx:
             continue
         key = (user_id, content_id)
         if kind == "rating":
             rating[key] = value
+        elif kind == "calibration":
+            calib[key] = int(round(value))
         elif kind in WEIGHTS:
             types.setdefault(key, set()).add(kind)
 
-    keys = set(types) | set(rating)
+    keys = set(types) | set(rating) | set(calib)
     user_ids = sorted({u for u, _ in keys})
     uidx = {u: i for i, u in enumerate(user_ids)}
     matrix = np.zeros((len(user_ids), len(contents)), dtype=float)
@@ -82,9 +87,11 @@ def load_dataset(db: Session, data: str) -> Dataset:
         score = sum(WEIGHTS[k] for k in types.get((u, c), ()))
         if (u, c) in rating:
             score += rating_score(rating[(u, c)])
+        if (u, c) in calib:
+            score += CALIBRATION.get(calib[(u, c)], 0.0)
         matrix[uidx[u], idx[c]] = min(max(score, 0.0), 10.0) / 10.0
         kinds = types.get((u, c), set())
-        seen[uidx[u], idx[c]] = bool(kinds & STRONG) or (u, c) in rating
+        seen[uidx[u], idx[c]] = bool(kinds & STRONG) or (u, c) in rating or (u, c) in calib
 
     return Dataset(
         content_ids=[c.id for c in contents], titles=[c.title for c in contents],

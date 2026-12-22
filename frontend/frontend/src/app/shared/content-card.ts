@@ -2,7 +2,7 @@ import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { Content } from '../core/models';
-import { durationLabel, levelLabel, sportColor, typeLabel } from './format';
+import { contentDuration, levelLabel, sportColor, typeLabel } from './format';
 
 @Component({
   selector: 'app-content-card',
@@ -23,7 +23,7 @@ import { durationLabel, levelLabel, sportColor, typeLabel } from './format';
       <div class="body">
         <small>{{ content().sport }} · {{ level() }}</small>
         <h3>{{ content().title }}</h3>
-                <div class="meta">
+        <div class="meta">
           @if (content().avg_rating !== null) {
             ★ {{ content().avg_rating }} ({{ content().ratings_count }})
           } @else {
@@ -61,9 +61,9 @@ export class ContentCard {
   content = input.required<Content>();
   reason = input<string>();
   score = input<number>();
-  
+
   color = computed(() => sportColor(this.content().sport));
   level = computed(() => levelLabel(this.content().level));
   type = computed(() => typeLabel(this.content().type));
-  duration = computed(() => durationLabel(this.content().duration_sec));
+  duration = computed(() => contentDuration(this.content()));
 }

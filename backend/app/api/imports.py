@@ -20,8 +20,8 @@ router = APIRouter(prefix="/admin/import", tags=["admin-import"], dependencies=[
 class ImportInteraction(BaseModel):
     user_email: str = Field(min_length=3, max_length=255)
     content_id: int
-    type: Literal["click", "view", "complete", "favorite", "rating"]
-    value: float = 0            # note 1-5 pour type = rating
+    type: Literal["click", "view", "complete", "favorite", "rating", "calibration"]
+    value: float = 0            # note 1-5 pour rating ; -1 / 0 / 1 pour calibration
     watch_percent: float = Field(default=0, ge=0, le=100)
     created_at: datetime | None = None
 
@@ -68,6 +68,9 @@ def import_interactions(body: ImportBody, db: Session = Depends(get_db)):
             continue
         if item.type == "rating" and not (1 <= item.value <= 5):
             skipped.append({"index": n, "reason": "rating_must_be_1_to_5"})
+            continue
+        if item.type == "calibration" and item.value not in (-1, 0, 1):
+            skipped.append({"index": n, "reason": "calibration_must_be_-1_0_or_1"})
             continue
         if item.created_at and (user.id, item.content_id, item.type, when) in existing:
             skipped.append({"index": n, "reason": "duplicate"})

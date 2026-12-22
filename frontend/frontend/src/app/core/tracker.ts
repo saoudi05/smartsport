@@ -70,6 +70,7 @@ export class Tracker {
     this.anchor = null;
     this.lastPos = pos;
     this.emit('pause', pos);
+    this.flush();
   }
 
   waiting(pos: number): void {
@@ -129,6 +130,7 @@ export class Tracker {
       },
       error: (err: { status?: number }) => {
         this.busy = false;
+        console.warn('[SmartSport] envoi des événements impossible, statut HTTP :', err?.status ?? 'réseau');
         if (err?.status === 404 || err?.status === 405 || err?.status === 501) {
           this.off = true;
           this.queue = [];

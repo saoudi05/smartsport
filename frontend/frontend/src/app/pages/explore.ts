@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 
 import { Api } from '../core/api';
-import { ContentPage } from '../core/models';
+import { ContentPage, Facets } from '../core/models';
 import { ContentCard } from '../shared/content-card';
 import { SPORTS } from '../shared/format';
 
@@ -23,7 +23,7 @@ type ToggleKey = 'sport' | 'level' | 'duration' | 'type';
           <span class="muted">SPORT</span>
           <div class="row">
             @for (s of sports; track s) {
-              <button class="chip" [class.on]="filters().sport === s" (click)="toggle('sport', s)">{{ s }}</button>
+              <button class="chip" [class.on]="filters().sport === s" [disabled]="off('sport', s)" (click)="toggle('sport', s)">{{ s }}<span class="n">{{ count('sport', s) }}</span></button>
             }
           </div>
         </div>
@@ -31,7 +31,7 @@ type ToggleKey = 'sport' | 'level' | 'duration' | 'type';
           <span class="muted">NIVEAU</span>
           <div class="row">
             @for (l of levels; track l.v) {
-              <button class="chip" [class.on]="filters().level === l.v" (click)="toggle('level', l.v)">{{ l.l }}</button>
+              <button class="chip" [class.on]="filters().level === l.v" [disabled]="off('level', l.v)" (click)="toggle('level', l.v)">{{ l.l }}<span class="n">{{ count('level', l.v) }}</span></button>
             }
           </div>
         </div>
@@ -39,7 +39,7 @@ type ToggleKey = 'sport' | 'level' | 'duration' | 'type';
           <span class="muted">DURÉE</span>
           <div class="row">
             @for (d of durations; track d.v) {
-              <button class="chip" [class.on]="filters().duration === d.v" (click)="toggle('duration', d.v)">{{ d.l }}</button>
+              <button class="chip" [class.on]="filters().duration === d.v" [disabled]="off('duration', d.v)" (click)="toggle('duration', d.v)">{{ d.l }}<span class="n">{{ count('duration', d.v) }}</span></button>
             }
           </div>
         </div>
@@ -47,7 +47,7 @@ type ToggleKey = 'sport' | 'level' | 'duration' | 'type';
           <span class="muted">TYPE</span>
           <div class="row">
             @for (t of types; track t.v) {
-              <button class="chip" [class.on]="filters().type === t.v" (click)="toggle('type', t.v)">{{ t.l }}</button>
+              <button class="chip" [class.on]="filters().type === t.v" [disabled]="off('type', t.v)" (click)="toggle('type', t.v)">{{ t.l }}<span class="n">{{ count('type', t.v) }}</span></button>
             }
           </div>
         </div>
@@ -96,6 +96,10 @@ type ToggleKey = 'sport' | 'level' | 'duration' | 'type';
       .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
       .toolbar .input:first-child { flex: 1; min-width: 200px; }
       .sort { width: auto; }
+      .chip { display: inline-flex; align-items: center; gap: 8px; }
+      .chip:disabled { opacity: .4; cursor: not-allowed; }
+      .n { font: 600 12px Inter, sans-serif; opacity: .65; }
+      .reset { align-self: flex-start; }
       .pager { display: flex; justify-content: center; align-items: center; gap: 18px; margin-top: 28px; }
       @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } .filters { position: static; } }
     `,
@@ -139,6 +143,7 @@ export class Explore {
   });
   page = signal(1);
   data = signal<ContentPage | null>(null);
+  facets = signal<Facets | null>(null);
   loading = signal(true);
   totalPages = computed(() => {
     const d = this.data();
@@ -147,6 +152,16 @@ export class Explore {
 
   constructor() {
     this.load();
+  }
+
+  /** Nombre de contenus si on choisit ce filtre (les autres filtres restant appliques). */
+  count(key: ToggleKey, value: string): number | string {
+    return this.facets()?.[key]?.[value] ?? 0;
+  }
+
+  /** Un filtre qui donnerait une page vide est grise, sauf s'il est deja actif. */
+  off(key: ToggleKey, value: string): boolean {
+    return this.facets() !== null && this.filters()[key] !== value && Number(this.count(key, value)) === 0;
   }
 
   toggle(key: ToggleKey, value: string): void {
@@ -177,6 +192,8 @@ export class Explore {
 
   private load(): void {
     this.loading.set(true);
+    const { sport, level, duration, type, q } = this.filters();
+    this.api.facets({ sport, level, duration, type, q }).subscribe({ next: (f) => this.facets.set(f), error: () => {} });
     this.api.contents({ ...this.filters(), page: this.page(), page_size: 12 }).subscribe({
       next: (d) => {
         this.data.set(d);

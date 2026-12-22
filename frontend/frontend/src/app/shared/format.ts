@@ -32,6 +32,12 @@ export function durationLabel(sec: number): string {
   return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
 }
 
+/** Duree affichee : pour un programme, c'est la duree d'une seance. */
+export function contentDuration(c: { type: string; duration_sec: number }): string {
+  const label = durationLabel(c.duration_sec);
+  return label && c.type === 'program' ? `${label} / séance` : label;
+}
+
 export function mmss(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = Math.floor(sec % 60);

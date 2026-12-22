@@ -5,7 +5,7 @@ import { Api } from '../core/api';
 import { Content } from '../core/models';
 import { Tracker } from '../core/tracker';
 import { ContentCard } from '../shared/content-card';
-import { durationLabel, levelLabel, sportColor, typeLabel, youtubeId } from '../shared/format';
+import { contentDuration, durationLabel, levelLabel, sportColor, typeLabel, youtubeId } from '../shared/format';
 
 declare const YT: any;
 
@@ -39,11 +39,35 @@ function loadYoutubeApi(): Promise<void> {
     } @else if (content(); as c) {
       <div class="layout">
         <article>
-          @if (ytId()) {
-            <div class="player"><div id="yt-host"></div></div>
+          @if (playing(); as v) {
+            @for (key of [v.id]; track key) {
+              <div class="player"><div [id]="'yt-host-' + key"></div></div>
+            }
+            @if (playerError(); as msg) {
+              <div class="fail" role="alert">
+                <strong>{{ msg }}</strong>
+                <a class="btn ghost" [href]="'https://www.youtube.com/watch?v=' + ytId()" target="_blank" rel="noopener noreferrer">Regarder sur YouTube</a>
+              </div>
+            }
             @if (tracker(); as t) {
               <p class="track muted" role="status">● {{ label(t.state()) }}</p>
             }
+            @if (c.type === 'program') {
+              <section class="sessions" aria-label="Vidéos des séances">
+                <h2>Vidéos pour tes séances</h2>
+                <p class="muted">Choisis une vidéo {{ c.sport }} de niveau {{ levelLabel(c.level).toLowerCase() }} pour chaque séance de la semaine.</p>
+                <div class="session-list">
+                  @for (s of sessions(); track s.id; let i = $index) {
+                    <button class="session" [class.on]="s.id === v.id" [attr.aria-pressed]="s.id === v.id" (click)="play(s)">
+                      @if (s.thumbnail_url) { <img [src]="s.thumbnail_url" alt="" loading="lazy" /> }
+                      <span><b>Séance {{ i + 1 }} · {{ durationLabel(s.duration_sec) }}</b>{{ s.title }}</span>
+                    </button>
+                  }
+                </div>
+              </section>
+            }
+          } @else if (c.type === 'article' || c.type === 'program') {
+            <div class="banner" [style.background]="color(c.sport)">{{ c.type === 'article' ? 'Article à lire' : 'Programme à suivre' }}</div>
           } @else {
             <div class="still" [style.background]="color(c.sport)">
               @if (c.thumbnail_url; as img) {
@@ -54,7 +78,7 @@ function loadYoutubeApi(): Promise<void> {
             </div>
           }
 
-          <span class="eyebrow">{{ c.sport }} · {{ levelLabel(c.level) }} · {{ typeLabel(c.type) }}@if (durationLabel(c.duration_sec)) { · {{ durationLabel(c.duration_sec) }} }</span>
+          <span class="eyebrow">{{ c.sport }} · {{ levelLabel(c.level) }} · {{ typeLabel(c.type) }}@if (duration(c)) { · {{ duration(c) }} }</span>
           <h1>{{ c.title }}</h1>
 
           <div class="actions">
@@ -99,6 +123,17 @@ function loadYoutubeApi(): Promise<void> {
       .still img { width: 100%; height: 100%; object-fit: cover; }
       .still span { font: 700 120px 'Barlow Condensed', sans-serif; color: #0B1020; opacity: .8; }
       .track { margin: 0; font-size: 13px; }
+      .fail { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--surface-2); border-left: 4px solid var(--heat, #FF6B2C); border-radius: 10px; padding: 12px 16px; }
+      .banner { border-radius: 16px; padding: 28px; font: 700 32px 'Barlow Condensed', sans-serif; color: #0B1020; }
+      .sessions { display: flex; flex-direction: column; gap: 8px; }
+      .sessions h2 { font-size: 28px; }
+      .sessions p { margin: 0; font-size: 14px; }
+      .session-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 6px; }
+      .session { display: flex; gap: 12px; align-items: center; text-align: left; padding: 8px; background: var(--surface); color: inherit; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; font: 400 13px/1.35 Inter, sans-serif; }
+      .session:hover, .session.on { border-color: var(--accent-text); }
+      .session.on { box-shadow: inset 0 0 0 1px var(--accent-text); }
+      .session img { width: 92px; height: 56px; object-fit: cover; border-radius: 8px; flex: none; }
+      .session b { display: block; color: var(--accent-text); }
       h1 { font-size: clamp(36px, 5vw, 56px); line-height: 1; }
       .actions { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
       .stars { display: flex; }
@@ -122,6 +157,7 @@ export class Watch implements OnDestroy {
   readonly levelLabel = levelLabel;
   readonly typeLabel = typeLabel;
   readonly durationLabel = durationLabel;
+  readonly duration = contentDuration;
 
   content = signal<Content | null>(null);
   related = signal<Content[]>([]);
@@ -130,7 +166,12 @@ export class Watch implements OnDestroy {
   myStars = signal(0);
   hover = signal(0);
   tracker = signal<Tracker | null>(null);
-  ytId = computed(() => youtubeId(this.content()?.video_url));
+  playerError = signal('');
+  /** Videos proposees pour les seances d'un programme (meme sport, meme niveau). */
+  sessions = signal<Content[]>([]);
+  /** Video dans le lecteur : le contenu lui-meme, ou la seance choisie dans un programme. */
+  playing = signal<Content | null>(null);
+  ytId = computed(() => youtubeId(this.playing()?.video_url));
 
   private id = 0;
   private player: any = null;
@@ -139,6 +180,7 @@ export class Watch implements OnDestroy {
   private seconds = 0;
   private lastState = -1;
   private lastRate = 1;
+  private inPlayback = false;      // vrai entre un play et la pause / fin suivante
   private readonly onVisibility = () =>
     this.tracker()?.visibility(document.visibilityState === 'visible', this.position());
 
@@ -181,10 +223,13 @@ export class Watch implements OnDestroy {
     this.teardown();
     this.id = id;
     this.content.set(null);
+    this.playing.set(null);
+    this.sessions.set([]);
     this.related.set([]);
     this.error.set('');
     this.isFav.set(false);
     this.myStars.set(0);
+    this.playerError.set('');
 
     this.api.content(id).subscribe({
       next: (c) => {
@@ -195,17 +240,10 @@ export class Watch implements OnDestroy {
           next: (p) => this.id === id && this.related.set(p.items.filter((x) => x.id !== id).slice(0, 4)),
           error: () => {},
         });
-        if (this.ytId()) {
-          this.api.getProgress(id).subscribe({
-            next: (p) => {
-              this.startAt = p.percent < 95 ? p.last_position_sec : 0;
-              this.mount(id, 0);
-            },
-            error: () => {
-              this.startAt = 0;
-              this.mount(id, 0);
-            },
-          });
+        if (youtubeId(c.video_url)) {
+          this.load(c);
+        } else if (c.type === 'program') {
+          this.loadSessions(c);
         }
       },
       error: () => this.error.set('Contenu introuvable.'),
@@ -216,14 +254,50 @@ export class Watch implements OnDestroy {
     });
   }
 
+  // ---------- seances d'un programme ----------
+  private loadSessions(program: Content): void {
+    this.api.contents({ type: 'video', sport: program.sport, level: program.level, sort: 'popular', page_size: 12 }).subscribe({
+      next: (p) => {
+        if (this.id !== program.id) return;
+        const videos = p.items.filter((v) => youtubeId(v.video_url)).slice(0, 6);
+        this.sessions.set(videos);
+        if (videos.length) this.load(videos[0]);
+      },
+      error: () => {},
+    });
+  }
+
+  /** Clic sur une seance : les interactions sont enregistrees sur la video regardee. */
+  play(video: Content): void {
+    if (this.playing()?.id === video.id) return;
+    this.teardown();
+    this.api.click(video.id).subscribe({ error: () => {} });
+    this.load(video);
+  }
+
   // ---------- lecteur YouTube ----------
+  private load(video: Content): void {
+    this.playerError.set('');
+    this.playing.set(video);
+    const start = (at: number) => {
+      if (this.playing()?.id !== video.id) return;
+      this.startAt = at;
+      this.mount(video.id, 0);
+    };
+    this.api.getProgress(video.id).subscribe({
+      next: (p) => start(p.percent < 95 ? p.last_position_sec : 0),
+      error: () => start(0),
+    });
+  }
+
   private mount(id: number, attempt: number): void {
     loadYoutubeApi().then(() => this.create(id, attempt));
   }
 
   private create(id: number, attempt: number): void {
-    if (this.id !== id) return;
-    if (!document.getElementById('yt-host')) {
+    if (this.playing()?.id !== id) return;
+    const host = `yt-host-${id}`;
+    if (!document.getElementById(host)) {
       if (attempt < 20) setTimeout(() => this.create(id, attempt + 1), 100);
       return;
     }
@@ -234,16 +308,28 @@ export class Watch implements OnDestroy {
     this.tracker.set(tracker);
     if (this.startAt > 0) tracker.start(this.startAt);
 
-    this.player = new YT.Player('yt-host', {
+    this.player = new YT.Player(host, {
       videoId,
       width: '100%',
       height: '100%',
-      playerVars: { start: Math.floor(this.startAt), rel: 0, modestbranding: 1 },
+      playerVars: { start: Math.floor(this.startAt), rel: 0, modestbranding: 1, origin: window.location.origin },
       events: {
+        onError: (e: any) => this.onPlayerError(e.data),
         onStateChange: (e: any) => this.onState(e.data),
         onPlaybackRateChange: (e: any) => this.onRate(e.data),
       },
     });
+  }
+
+  /** Codes d'erreur du lecteur YouTube : 2 id invalide, 5 HTML5, 100 introuvable/privee, 101/150 integration interdite. */
+  private onPlayerError(code: number): void {
+    this.stopTicker();
+    this.playerError.set(
+      code === 100 ? 'Cette vidéo a été supprimée ou est privée.'
+      : code === 101 || code === 150 ? "Le propriétaire de la vidéo interdit sa lecture ici."
+      : code === 153 ? 'Le lecteur YouTube a refusé de se charger (configuration du navigateur).'
+      : "Cette vidéo ne peut pas être lue dans le lecteur.",
+    );
   }
 
   private position(): number {
@@ -259,14 +345,18 @@ export class Watch implements OnDestroy {
     if (!t || !this.player) return;
     const pos = this.position();
     if (state === 1) {
-      t.playing(pos, this.playbackRate(), this.lastState === 3);
+      // au demarrage YouTube passe par "chargement" (3) avant "lecture" (1) : c'est quand meme un play
+      t.playing(pos, this.playbackRate(), this.inPlayback);
+      this.inPlayback = true;
       this.startTicker();
     } else if (state === 2) {
       t.pause(pos);
+      this.inPlayback = false;
       this.stopTicker();
       this.saveProgress();
     } else if (state === 0) {
       t.ended(pos);
+      this.inPlayback = false;
       this.stopTicker();
       this.saveProgress();
     } else if (state === 3) {
@@ -299,9 +389,11 @@ export class Watch implements OnDestroy {
   private saveProgress(): void {
     const duration = this.player?.getDuration?.() ?? 0;
     if (!duration) return;
+    const video = this.playing();
+    if (!video) return;
     const current = this.position();
     const percent = Math.min(100, Math.round((current / duration) * 1000) / 10);
-    this.api.saveProgress(this.id, Math.floor(current), percent).subscribe({ error: () => {} });
+    this.api.saveProgress(video.id, Math.floor(current), percent).subscribe({ error: () => {} });
   }
 
   private teardown(): void {
@@ -318,6 +410,7 @@ export class Watch implements OnDestroy {
     }
     this.tracker.set(null);
     this.lastState = -1;
+    this.inPlayback = false;
     this.lastRate = 1;
   }
 }

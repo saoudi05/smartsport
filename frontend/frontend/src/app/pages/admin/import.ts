@@ -1,158 +1,213 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 
+import { AdminSettings } from '../../core/admin-settings';
 import { Api } from '../../core/api';
-import { ImportResult } from '../../core/models';
+import { ExportSummary } from '../../core/models';
+import { DataSourceSwitch } from '../../shared/data-source-switch';
+import { downloadBlob } from '../../shared/download';
 
-const SAMPLE = {
-  interactions: [
-    { user_email: 'sara@gmail.com', content_id: 1, type: 'click', created_at: '2026-11-20T10:00:00Z' },
-    { user_email: 'sara@gmail.com', content_id: 1, type: 'view', watch_percent: 70, created_at: '2026-11-20T10:05:00Z' },
-    { user_email: 'sara@gmail.com', content_id: 1, type: 'rating', value: 5, created_at: '2026-11-20T10:06:00Z' },
-    { user_email: 'sara@gmail.com', content_id: 2, type: 'favorite', created_at: '2026-11-20T11:00:00Z' },
-  ],
-  events: [
-    {
-      user_email: 'sara@gmail.com', event_id: '11111111-1111-4111-8111-111111111111',
-      session_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', sequence: 1, content_id: 1,
-      event_type: 'heartbeat', occurred_at: '2026-11-20T10:01:00Z', position_seconds: 10,
-      payload: { from_seconds: 0, to_seconds: 10 },
-    },
-  ],
+type Preset = 'today' | '7' | '15' | '30' | 'all' | 'custom';
+
+const DAY = 24 * 3600 * 1000;
+const startOfToday = () => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+};
+const toInput = (d: Date) => {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
 @Component({
   selector: 'app-admin-import',
+  imports: [DataSourceSwitch],
   template: `
     <span class="eyebrow">ADMINISTRATION</span>
-    <h1>Import JSON</h1>
+    <h1>Interactions en JSON</h1>
     <p class="muted lead">
-      Importe des interactions (clics, vues, favoris, notes) et des événements de lecture depuis un fichier JSON.
-      Les utilisateurs inconnus sont créés automatiquement. Un même fichier peut être réimporté sans doublons.
+      Récupère dans un fichier JSON les interactions faites par tes utilisateurs (clics, vues, favoris, notes,
+      « Mes goûts ») et leurs événements de lecture (play, pause, avance, recul…), pour la période de ton choix.
     </p>
 
     <div class="panel box">
-      <label class="file" for="file">
-        <span class="btn">Choisir un fichier .json</span>
-        <input id="file" type="file" accept="application/json,.json" (change)="pick($event)" />
-      </label>
-      @if (fileName()) {
-        <p><strong>{{ fileName() }}</strong> — {{ nInteractions() }} interaction(s), {{ nEvents() }} événement(s)</p>
-      }
-      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-      <button class="btn" [disabled]="!body() || loading()" (click)="send()">{{ loading() ? 'Import…' : 'Importer' }}</button>
-    </div>
-
-    @if (result(); as r) {
-      <div class="panel box" role="status">
-        <h2>Résultat</h2>
-        <ul>
-          <li>{{ r.interactions_added }} interaction(s) ajoutée(s)</li>
-          <li>{{ r.events_added }} événement(s) ajouté(s), {{ r.events_skipped }} ignoré(s)</li>
-          <li>{{ r.created_users }} utilisateur(s) créé(s)</li>
-          <li>{{ r.skipped_total }} ligne(s) ignorée(s)</li>
-        </ul>
-        @if (r.skipped.length) {
-          <p class="muted">Premières lignes ignorées :</p>
-          <ul>@for (s of r.skipped; track s.index) { <li>ligne {{ s.index + 1 }} : {{ reason(s.reason) }}</li> }</ul>
+      <h2>1. Période</h2>
+      <div class="presets" role="radiogroup" aria-label="Période">
+        @for (p of presets; track p.v) {
+          <button class="chip" role="radio" [attr.aria-checked]="preset() === p.v" [class.on]="preset() === p.v" (click)="choose(p.v)">{{ p.l }}</button>
         }
       </div>
-    }
+      @if (preset() === 'custom') {
+        <div class="dates">
+          <label for="from">Du
+            <input id="from" class="input" type="date" [value]="from()" [max]="to()" (change)="setFrom($any($event.target).value)" />
+          </label>
+          <label for="to">Au (inclus)
+            <input id="to" class="input" type="date" [value]="to()" [min]="from()" (change)="setTo($any($event.target).value)" />
+          </label>
+        </div>
+      }
+      <p class="muted range">{{ rangeText() }}</p>
+    </div>
 
     <div class="panel box">
-      <div class="row"><h2>Format attendu</h2><button class="btn ghost" (click)="download()">Télécharger un exemple</button></div>
-      <p class="muted">Types d'interaction : <code>click</code>, <code>view</code>, <code>complete</code>, <code>favorite</code>, <code>rating</code> (valeur 1 à 5).
-        Les comptes dont l'email se termine par <code>&#64;synth-smartsport.com</code> sont traités comme synthétiques.</p>
-      <pre>{{ sample }}</pre>
+      <h2>2. Utilisateurs</h2>
+      <app-data-source />
+    </div>
+
+    <div class="panel box">
+      <h2>3. Fichier</h2>
+      @if (summary(); as s) {
+        <div class="counts" role="status">
+          <div><strong>{{ s.users }}</strong><span>utilisateur(s)</span></div>
+          <div><strong>{{ s.interactions }}</strong><span>interaction(s)</span></div>
+          <div><strong>{{ withEvents() ? s.events : 0 }}</strong><span>événement(s) de lecture</span></div>
+        </div>
+        @if (s.interactions >= s.max_rows || s.events >= s.max_rows) {
+          <p class="warn">Le fichier est limité à {{ s.max_rows }} lignes par catégorie : choisis une période plus courte.</p>
+        }
+      } @else if (summaryLoading()) {
+        <p class="muted">Calcul…</p>
+      }
+      <label class="check" for="ev">
+        <input id="ev" type="checkbox" [checked]="withEvents()" (change)="withEvents.set($any($event.target).checked)" />
+        Inclure les événements de lecture (play, pause, avance, recul…)
+      </label>
+      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+      <button class="btn" [disabled]="exporting() || !hasData()" (click)="exportJson()">
+        {{ exporting() ? 'Export…' : 'Télécharger le fichier JSON' }}
+      </button>
+      @if (summary() && !hasData()) { <p class="muted">Aucune interaction sur cette période.</p> }
     </div>
   `,
   styles: [
     `
       h1 { font-size: 56px; }
       .lead { max-width: 720px; line-height: 1.5; }
-      .box { padding: 22px; margin-top: 18px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+      .box { padding: 22px; margin-top: 18px; display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
       .box h2 { font-size: 28px; }
-      .file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-      .file:focus-within .btn { outline: 2px solid var(--accent-text); outline-offset: 2px; }
-      .file .btn { cursor: pointer; }
-      .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; flex-wrap: wrap; }
-      pre { background: var(--surface-2); padding: 16px; border-radius: 12px; overflow-x: auto; font-size: 12px; line-height: 1.5; width: 100%; margin: 0; }
-      code { background: var(--surface-2); padding: 1px 6px; border-radius: 6px; }
-      ul { margin: 0; padding-left: 20px; line-height: 1.7; }
+      .presets { display: flex; flex-wrap: wrap; gap: 8px; }
+      .dates { display: flex; gap: 16px; flex-wrap: wrap; }
+      .dates label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font: 500 13px Inter, sans-serif; }
+      .range { margin: 0; font-size: 13px; }
+      .counts { display: flex; gap: 14px; flex-wrap: wrap; }
+      .counts div { background: var(--surface-2); border-radius: 12px; padding: 12px 18px; display: flex; flex-direction: column; min-width: 150px; }
+      .counts strong { font: 700 40px/1 'Barlow Condensed', sans-serif; }
+      .counts span { color: var(--muted); font-size: 13px; }
+      .check { display: flex; gap: 10px; align-items: center; font-size: 14px; cursor: pointer; }
+      .check input { width: 18px; height: 18px; accent-color: var(--accent-text); }
+      .warn { background: var(--surface-2); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 8px; margin: 0; }
     `,
   ],
 })
 export class AdminImport {
   private api = inject(Api);
+  private settings = inject(AdminSettings);
 
-  readonly sample = JSON.stringify(SAMPLE, null, 2);
-  fileName = signal('');
-  body = signal<{ interactions?: unknown[]; events?: unknown[] } | null>(null);
-  nInteractions = signal(0);
-  nEvents = signal(0);
+  readonly presets: { v: Preset; l: string }[] = [
+    { v: 'today', l: "Aujourd'hui" },
+    { v: '7', l: '7 derniers jours' },
+    { v: '15', l: '15 derniers jours' },
+    { v: '30', l: '30 derniers jours' },
+    { v: 'all', l: 'Tout' },
+    { v: 'custom', l: 'Dates précises' },
+  ];
+
+  preset = signal<Preset>('7');
+  from = signal(toInput(new Date(Date.now() - 6 * DAY)));
+  to = signal(toInput(new Date()));
+  withEvents = signal(true);
+  summary = signal<ExportSummary | null>(null);
+  summaryLoading = signal(false);
+  exporting = signal(false);
   error = signal('');
-  loading = signal(false);
-  result = signal<ImportResult | null>(null);
+  private requestId = 0;
 
-  pick(event: Event): void {
-    const file = (event.target as HTMLInputElement).files?.[0];
-    this.result.set(null);
-    this.error.set('');
-    this.body.set(null);
-    if (!file) return;
-    this.fileName.set(file.name);
-    file.text().then((text) => {
-      try {
-        const parsed = JSON.parse(text);
-        const interactions = Array.isArray(parsed.interactions) ? parsed.interactions : [];
-        const events = Array.isArray(parsed.events) ? parsed.events : [];
-        if (!interactions.length && !events.length) {
-          this.error.set('Le fichier doit contenir "interactions" et/ou "events" (listes non vides).');
-          return;
-        }
-        if (interactions.length > 50000 || events.length > 50000) {
-          this.error.set('Maximum 50 000 interactions et 50 000 événements par fichier.');
-          return;
-        }
-        this.nInteractions.set(interactions.length);
-        this.nEvents.set(events.length);
-        this.body.set({ interactions, events });
-      } catch {
-        this.error.set("Ce fichier n'est pas un JSON valide.");
+  /** Bornes envoyees au serveur (ISO UTC) : since inclus, until exclu. */
+  range = computed<{ since: string | null; until: string | null }>(() => {
+    const today = startOfToday();
+    switch (this.preset()) {
+      case 'today': return { since: today.toISOString(), until: null };
+      case '7': return { since: new Date(today.getTime() - 6 * DAY).toISOString(), until: null };
+      case '15': return { since: new Date(today.getTime() - 14 * DAY).toISOString(), until: null };
+      case '30': return { since: new Date(today.getTime() - 29 * DAY).toISOString(), until: null };
+      case 'custom': {
+        const a = new Date(`${this.from()}T00:00:00`);
+        const b = new Date(`${this.to()}T00:00:00`);
+        return {
+          since: isNaN(a.getTime()) ? null : a.toISOString(),
+          until: isNaN(b.getTime()) ? null : new Date(b.getTime() + DAY).toISOString(),
+        };
       }
+      default: return { since: null, until: null };
+    }
+  });
+
+  rangeText = computed(() => {
+    const fmt = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
+    const { since, until } = this.range();
+    if (!since && !until) return 'Toutes les interactions, sans limite de date.';
+    if (this.preset() === 'today') return `Depuis ce matin (${fmt(since!)}).`;
+    if (since && until) return `Du ${fmt(since)} au ${fmt(new Date(new Date(until).getTime() - DAY).toISOString())} inclus.`;
+    return `Du ${fmt(since!)} à maintenant.`;
+  });
+
+  hasData = computed(() => {
+    const s = this.summary();
+    return !!s && (s.interactions > 0 || (this.withEvents() && s.events > 0));
+  });
+
+  constructor() {
+    this.settings.load();
+    effect(() => {
+      const data = this.settings.dataSource();
+      const { since, until } = this.range();
+      if (data) untracked(() => this.refresh(data, since, until));
     });
   }
 
-  send(): void {
-    const body = this.body();
-    if (!body) return;
-    this.loading.set(true);
-    this.api.importInteractions(body).subscribe({
-      next: (r) => {
-        this.result.set(r);
-        this.loading.set(false);
+  choose(p: Preset): void {
+    this.preset.set(p);
+  }
+  setFrom(v: string): void {
+    if (v) this.from.set(v);
+  }
+  setTo(v: string): void {
+    if (v) this.to.set(v);
+  }
+
+  exportJson(): void {
+    const { since, until } = this.range();
+    this.exporting.set(true);
+    this.error.set('');
+    this.api.exportInteractions(this.settings.dataSource(), this.withEvents(), since, until).subscribe({
+      next: (blob) => {
+        downloadBlob(blob, `smartsport-interactions-${toInput(new Date())}.json`);
+        this.exporting.set(false);
       },
       error: (e) => {
-        this.error.set(e.status === 422 ? 'Format invalide : vérifie les champs (voir l’exemple).' : "L'import a échoué.");
-        this.loading.set(false);
+        this.exporting.set(false);
+        this.error.set(`L'export a échoué (HTTP ${e?.status || 'réseau'}).`);
       },
     });
   }
 
-  download(): void {
-    const url = URL.createObjectURL(new Blob([this.sample], { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'smartsport-import-exemple.json';
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  reason(code: string): string {
-    switch (code) {
-      case 'content_not_found': return "ce contenu n'existe pas";
-      case 'rating_must_be_1_to_5': return 'la note doit être entre 1 et 5';
-      case 'duplicate': return 'déjà importée';
-      default: return code;
-    }
+  private refresh(data: NonNullable<ReturnType<AdminSettings['dataSource']>>, since: string | null, until: string | null): void {
+    const id = ++this.requestId;
+    this.summaryLoading.set(true);
+    this.error.set('');
+    this.api.exportSummary(data, since, until).subscribe({
+      next: (s) => {
+        if (id !== this.requestId) return;
+        this.summary.set(s);
+        this.summaryLoading.set(false);
+      },
+      error: (e) => {
+        if (id !== this.requestId) return;
+        this.summary.set(null);
+        this.summaryLoading.set(false);
+        this.error.set(`Impossible de compter les interactions (HTTP ${e?.status || 'réseau'}).`);
+      },
+    });
   }
 }
