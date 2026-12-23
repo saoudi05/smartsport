@@ -8,14 +8,14 @@
   <div class="layout">
     <nav class="toc panel" aria-label="Sommaire">
       <h2>Sommaire</h2>
-      <a href="#demarrer">1. Démarrer</a>
-      <a href="#explorer">2. Explorer le catalogue</a>
-      <a href="#regarder">3. Regarder une séance</a>
-      <a href="#recommandations">4. Les recommandations</a>
-      <a href="#gouts">5. Mes goûts</a>
-      <a href="#admin">6. Espace administrateur</a>
-      <a href="#confidentialite">7. Données et vie privée</a>
-      <a href="#faq">8. Questions fréquentes</a>
+      <a href="guide#demarrer">1. Démarrer</a>
+      <a href="guide#explorer">2. Explorer le catalogue</a>
+      <a href="guide#regarder">3. Regarder une séance</a>
+      <a href="guide#recommandations">4. Les recommandations</a>
+      <a href="guide#gouts">5. Mes goûts</a>
+      <a href="guide#admin">6. Espace administrateur</a>
+      <a href="guide#confidentialite">7. Données et vie privée</a>
+      <a href="guide#faq">8. Questions fréquentes</a>
     </nav>
 
     <div class="content">
@@ -36,7 +36,7 @@
         <ul>
           <li><strong>Filtres</strong> : sport, niveau, durée et type. Clique à nouveau sur un filtre actif pour l'enlever.</li>
           <li><strong>Recherche</strong> : tape un mot (titre, description, tag) puis appuie sur Entrée.</li>
-          <li><strong>Tri</strong> : pertinence, mieux notés, plus récents.</li>
+          <li><strong>Tri</strong> : popularité, mieux notés, récents, durée.</li>
         </ul>
         <p>Chaque carte indique le sport, le niveau, le type de contenu, la durée et la note moyenne.</p>
       </section>
@@ -67,16 +67,24 @@
         <h2>6. Espace administrateur</h2>
         <p>Réservé au compte administrateur. Le menu « Administration » contient :</p>
         <dl>
+          <dt>Tableau de bord</dt>
+          <dd>L'activité sur 7, 30 ou 90 jours comparée à la période d'avant, les sports et contenus les plus suivis, et l'état du catalogue et des comptes.</dd>
           <dt>Algorithmes</dt>
           <dd>La barre de sélection des moteurs de recommandation. Le choix actif est celui que voient les utilisateurs. Tu peux aussi simuler les résultats pour un utilisateur donné et régler les paramètres de chaque moteur.</dd>
+          <dt>Contenus</dt>
+          <dd>Ajouter, modifier, masquer ou supprimer une vidéo, un exercice, un programme ou un article. Masquer garde les interactions ; supprimer les efface.</dd>
+          <dt>Utilisateurs</dt>
+          <dd>Créer un compte, changer son rôle, son niveau ou son mot de passe, ou le supprimer avec toutes ses données.</dd>
           <dt>Interactions</dt>
           <dd>Les chiffres clés, le journal de lecture (play, pause, avance, retour…) et les clics, vues, favoris et notes de chaque utilisateur.</dd>
           <dt>Carte des passages</dt>
           <dd>Pour une vidéo, la carte découpée en segments de 10 secondes : plus la couleur est foncée, plus le passage est regardé. Elle distingue les passages vus, revus et sautés.</dd>
+          <dt>Segments</dt>
+          <dd>Les groupes d'utilisateurs aux profils proches, formés par K-Means. Le nombre de groupes est choisi automatiquement, ou par toi.</dd>
           <dt>Évaluation</dt>
           <dd>Compare les moteurs entre eux (précision, rappel, taux de réussite, NDCG, couverture) avec une marge d'incertitude.</dd>
           <dt>Import JSON</dt>
-          <dd>Réimporte un fichier d'interactions exporté depuis la plateforme (voir la page pour le format).</dd>
+          <dd>Télécharger au format JSON les interactions de tes utilisateurs, pour aujourd'hui, les 7, 15 ou 30 derniers jours, ou des dates précises.</dd>
         </dl>
         <p>L'interrupteur <strong>Données : Réelles / Synthétiques / Les deux</strong> choisit les données utilisées par les moteurs et les statistiques. Par défaut, seules les données réelles comptent.</p>
       </section>
@@ -86,7 +94,7 @@
         <ul>
           <li>Les interactions (clics, lecture, favoris, notes) sont enregistrées pour calculer tes recommandations.</li>
           <li>Les vidéos restent hébergées par leur plateforme d'origine : SmartSport ne les copie pas.</li>
-          <li>Les mots de passe sont stockés sous forme chiffrée.</li>
+          <li>Les mots de passe ne sont jamais enregistrés en clair : seule une empreinte (bcrypt) est gardée.</li>
         </ul>
       </section>
 
@@ -106,7 +114,7 @@
         </details>
         <details>
           <summary>J'ai oublié mon mot de passe.</summary>
-          <p>La réinitialisation automatique n'est pas encore disponible : contacte l'administrateur.</p>
+          <p>La réinitialisation automatique n'est pas encore disponible : contacte l'administrateur, qui peut t'en donner un nouveau.</p>
         </details>
       </section>
     </div>

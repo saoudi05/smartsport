@@ -33,14 +33,26 @@ import { Logo } from '../shared/logo';
       @if (auth.isAdmin()) {
         <p class="label">ADMINISTRATION</p>
         <nav aria-label="Administration">
+          <a routerLink="/admin/dashboard" routerLinkActive="active">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13a8 8 0 0116 0M12 13l4-4M3 18h18" /></svg>Tableau de bord
+          </a>
           <a routerLink="/admin/algorithms" routerLinkActive="active">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /></svg>Algorithmes
+          </a>
+          <a routerLink="/admin/contents" routerLinkActive="active">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M10 9l5 3-5 3z" /></svg>Contenus
+          </a>
+          <a routerLink="/admin/users" routerLinkActive="active">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.8a3.5 3.5 0 010 6.4M18 14.8c2 .6 3.2 2.3 3.5 5.2" /></svg>Utilisateurs
           </a>
           <a routerLink="/admin/interactions" routerLinkActive="active">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>Interactions
           </a>
           <a routerLink="/admin/passages" routerLinkActive="active">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>Carte des passages
+          </a>
+          <a routerLink="/admin/segments" routerLinkActive="active">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="7" r="4" /><circle cx="17" cy="9" r="3" /><circle cx="11" cy="17" r="4" /></svg>Segments
           </a>
           <a routerLink="/admin/evaluation" routerLinkActive="active">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6L5 19a2 2 0 002 3h10a2 2 0 002-3l-5-10V3" /></svg>Évaluation

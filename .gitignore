@@ -36,3 +36,5 @@ Thumbs.db
 *service-account*.json
 *.pem
 *.key
+
+.github/modernize/
